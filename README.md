@@ -20,22 +20,6 @@ The current implementation supports:
 
 ## Pipeline Architecture
 
-ATSPM Portal
-      ↓
-Playwright Browser Automation
-      ↓
-Chart Image Downloads
-      ↓
-OpenCV Image Preprocessing
-      ↓
-Tesseract OCR
-      ↓
-Metric Extraction
-      ↓
-Validation / QA
-      ↓
-Structured CSV Outputs
-
 ### 1. Data Acquisition
 Playwright automates retrieval of ATSPM chart-based reports for predefined traffic signals and analysis periods.
 
@@ -60,14 +44,17 @@ Validation outputs support comparison between extracted values and source visual
 
 ## Tech Stack
 
-- **Python 3** — core language for all pipeline stages
-- **OpenCV (`cv2`)** — image preprocessing and chart region isolation
-- **pytesseract** — OCR extraction of signal IDs, phases, and metric values from chart images
-- **NumPy** — numeric processing of extracted values
-- **Playwright** (async) — headless-browser automation for pulling chart reports directly from GDOT's ATSPM portal
-- **CSV / `argparse`-based CLIs** — batch-processing entry points for each metric type
+| Technology | Purpose |
+|---|---|
+| Python | Core processing and pipeline orchestration |
+| OpenCV | Image preprocessing and chart-region detection |
+| Tesseract OCR | Text and metric extraction from visualizations |
+| NumPy | Numerical processing |
+| Playwright | Automated ATSPM report retrieval |
+| argparse | Command-line batch-processing interfaces |
+| CSV | Structured metric exports |
 
-## How It Works
+## Processing Workflow
 
 The pipeline runs in three stages per metric type (Split Monitor, Left-Turn Gap):
 
