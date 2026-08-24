@@ -1,16 +1,55 @@
 # GDOT ATSPM Analysis Automation
 
-Python-based OCR and computer vision workflows for extracting GDOT ATSPM traffic signal performance metrics from chart-based visualizations and converting them into structured datasets for downstream traffic operations analysis.
+Automated OCR and computer vision pipeline for converting Georgia Department of Transportation Automated Traffic Signal Performance Measures (ATSPM) visualizations into structured datasets for traffic operations analysis.
 
 ## Overview
 
-This repository showcases automation workflows developed for GDOT ATSPM analysis, with a focus on converting visual traffic signal performance reports into machine-readable outputs.
+GDOT's ATSPM platform provides traffic signal performance information primarily through chart-based visualizations. While these visualizations are useful for manual review, extracting metrics across many signals and time periods can become repetitive and time-consuming.
 
-The project includes:
-- automated download workflows for ATSPM chart-based reports
-- OCR and computer vision pipelines for extracting values from visualizations
-- structured CSV exports for traffic engineering analysis
-- protocol and QA documentation used to support repeatable processing
+This project automates that workflow by:
+
+1. Downloading ATSPM visualizations using browser automation
+2. Extracting traffic signal metrics using OCR and computer vision
+3. Converting extracted values into structured CSV datasets
+4. Supporting repeatable validation and QA/QC workflows
+
+The current implementation supports:
+
+- Split Monitor analysis
+- Left-Turn Gap analysis
+
+## Pipeline Architecture
+
+ATSPM Portal
+      ↓
+Playwright Browser Automation
+      ↓
+Chart Image Downloads
+      ↓
+OpenCV Image Preprocessing
+      ↓
+Tesseract OCR
+      ↓
+Metric Extraction
+      ↓
+Validation / QA
+      ↓
+Structured CSV Outputs
+
+### 1. Data Acquisition
+Playwright automates retrieval of ATSPM chart-based reports for predefined traffic signals and analysis periods.
+
+### 2. Image Processing
+OpenCV isolates relevant regions of each visualization and prepares chart images for OCR.
+
+### 3. OCR Extraction
+Tesseract extracts signal identifiers, phase information, and traffic performance metrics.
+
+### 4. Data Reconstruction
+Python scripts aggregate extracted records into structured hourly and plan-period datasets.
+
+### 5. QA/QC
+Validation outputs support comparison between extracted values and source visualizations.
 
 ## Project Highlights
 
