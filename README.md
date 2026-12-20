@@ -31,7 +31,7 @@ GDOT ATSPM Analysis Automation/
 ```
 
 Related documents kept **outside** this repository:
-`../Report/ATSPM/` (data-model proposal and extraction protocol) and
+`../Reports/ATSPM/` (data-model proposal and extraction protocol) and
 `../Conference/2026 ITE Annual Meeting/ite2026 ATSPM Session Notes.docx`.
 
 ## Setup (one time)
