@@ -73,18 +73,18 @@ Two metrics are covered, for downtown Atlanta signals on **13 October 2025**:
 
 ```text
 gdot-atspm-analysis-automation/
-├── README.md                 this file
-├── requirements.txt          Python packages (exact tested versions)
-├── signals.example.txt       example signal list; copy to signals.txt
-├── split_monitor/
-│   ├── run_split_monitor_download_20251013.py   step 1: download chart images
-│   ├── extract_split_monitor_batch.py           step 2: images -> CSV
-│   └── rebuild_split_monitor_exports.py         step 3 (optional): rebuild hourly CSV
-├── left_turn_gap/
-│   ├── run_left_turn_gap_download_20251013.py   step 1: download chart images
-│   └── extract_left_turn_gap_batch.py           step 2: images -> CSV
-├── docs/                     processing protocols for each metric
-└── example_outputs/          real outputs for signals 7 and 7162, for checking your results
+    README.md                 this file
+    requirements.txt          Python packages (exact tested versions)
+    signals.example.txt       example signal list; copy to signals.txt
+    split_monitor/
+        run_split_monitor_download_20251013.py   step 1: download chart images
+        extract_split_monitor_batch.py           step 2: images -> CSV
+        rebuild_split_monitor_exports.py         step 3 (optional): rebuild hourly CSV
+    left_turn_gap/
+        run_left_turn_gap_download_20251013.py   step 1: download chart images
+        extract_left_turn_gap_batch.py           step 2: images -> CSV
+    docs/                     processing protocols for each metric
+    example_outputs/          real outputs for signals 7 and 7162, for checking your results
 ```
 
 Related documents are kept in the lab's Research folder, not in this repository:
