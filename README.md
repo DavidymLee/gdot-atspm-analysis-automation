@@ -1,21 +1,78 @@
 # GDOT ATSPM Analysis Automation
 
-Python workflows that download traffic signal performance charts from the Georgia DOT
-**ATSPM** website (Automated Traffic Signal Performance Measures,
-<https://traffic.dot.ga.gov/ATSPM/>) and read the values off those charts with OCR and
-image processing, producing structured CSV files for traffic operations analysis.
+Automated OCR and computer vision pipeline for converting Georgia Department of Transportation Automated Traffic Signal Performance Measures (ATSPM) visualizations into structured datasets for traffic operations analysis.
 
-Two ATSPM metrics are covered, for downtown Atlanta signals on **13 October 2025**:
+## Overview
+
+GDOT's ATSPM platform provides traffic signal performance information primarily through chart-based visualizations. While these visualizations are useful for manual review, extracting metrics across many signals and time periods can become repetitive and time-consuming.
+
+This project automates that workflow by:
+
+1. Downloading ATSPM visualizations using browser automation
+2. Extracting traffic signal metrics using OCR and computer vision
+3. Converting extracted values into structured CSV datasets
+4. Supporting repeatable validation and QA/QC workflows
+
+The current implementation supports:
+
+- Split Monitor analysis
+- Left-Turn Gap analysis
+
+## Pipeline Architecture
+
+### 1. Data Acquisition
+Playwright automates retrieval of ATSPM chart-based reports for predefined traffic signals and analysis periods.
+
+### 2. Image Processing
+OpenCV isolates relevant regions of each visualization and prepares chart images for OCR.
+
+### 3. OCR Extraction
+Tesseract extracts signal identifiers, phase information, and traffic performance metrics.
+
+### 4. Data Reconstruction
+Python scripts aggregate extracted records into structured hourly and plan-period datasets.
+
+### 5. QA/QC
+Validation outputs support comparison between extracted values and source visualizations.
+
+## Project Highlights
+
+- Extracted performance data from GDOT ATSPM visual reports using Python, OCR, and image-processing techniques
+- Converted graphical traffic signal performance outputs into structured datasets
+- Automated extraction of signal timing, split utilization, and gap availability metrics across multiple signal phases
+- Built repeatable workflows for batch processing, validation, and export review
+
+## Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| Python | Core processing and pipeline orchestration |
+| OpenCV | Image preprocessing and chart-region detection |
+| Tesseract OCR | Text and metric extraction from visualizations |
+| NumPy | Numerical processing |
+| Playwright | Automated ATSPM report retrieval |
+| argparse | Command-line batch-processing interfaces |
+| CSV | Structured metric exports |
+
+## Processing Workflow
+
+The pipeline runs in up to three stages for each metric type (Split Monitor, Left-Turn Gap):
+
+1. **Download**: `run_split_monitor_download_20251013.py` and `run_left_turn_gap_download_20251013.py` use Playwright to pull chart images from GDOT's ATSPM portal (`traffic.dot.ga.gov/ATSPM`) for the signals listed in `signals.txt`. The images are saved with the naming convention documented in `docs/`.
+2. **Extract**: `extract_split_monitor_batch.py` and `extract_left_turn_gap_batch.py` use OpenCV and pytesseract to read each chart image. They write structured hourly and plan-period CSVs for each signal.
+3. **Rebuild** (optional, Split Monitor only): `rebuild_split_monitor_exports.py` recomputes the hourly and plan-period CSVs from the minute-level `_fulltrace.csv`, for example after the trace has been corrected by hand.
+
+Two metrics are covered, for downtown Atlanta signals on **13 October 2025**:
 
 | Metric | What it measures | Folder |
 |---|---|---|
 | **Split Monitor** | Programmed vs. average green split (seconds) per phase, by hour and by timing plan | `split_monitor/` |
 | **Left Turn Gap** | Available gaps for permissive left turns, per phase and detector type, by hour | `left_turn_gap/` |
 
-## What is in this folder
+## Repository Structure
 
 ```text
-GDOT ATSPM Analysis Automation/
+gdot-atspm-analysis-automation/
 ├── README.md                 this file
 ├── requirements.txt          Python packages (exact tested versions)
 ├── signals.example.txt       example signal list; copy to signals.txt
@@ -30,9 +87,9 @@ GDOT ATSPM Analysis Automation/
 └── example_outputs/          real outputs for signals 7 and 7162, for checking your results
 ```
 
-Related documents kept **outside** this repository:
-`../Reports/ATSPM/` (data-model proposal and extraction protocol) and
-`../Conference/2026 ITE Annual Meeting/ite2026 ATSPM Session Notes.docx`.
+Related documents are kept in the lab's Research folder, not in this repository:
+`Reports/ATSPM/` (data-model proposal and extraction protocol) and
+`Conference/2026 ITE Annual Meeting/ite2026 ATSPM Session Notes.docx`.
 
 ## Setup (one time)
 
@@ -46,9 +103,10 @@ Tested on macOS with Python 3.12 and Tesseract 5.5.
    tesseract --version           # should print 5.x
    ```
    On Windows, use the installer from <https://github.com/UB-Mannheim/tesseract/wiki> and add it to PATH.
-3. **Open a terminal in this folder** and create a virtual environment:
+3. **Get the code** and create a virtual environment:
    ```bash
-   cd "path/to/GDOT ATSPM Analysis Automation"
+   git clone https://github.com/DavidymLee/gdot-atspm-analysis-automation.git
+   cd gdot-atspm-analysis-automation    # or the folder you copied it to
    python3.12 -m venv venv
    source venv/bin/activate      # Windows: venv\Scripts\activate
    pip install -r requirements.txt
