@@ -1,0 +1,6 @@
+# Tested with Python 3.12 on macOS (December 2026).
+# Also requires the Tesseract OCR program (installed separately, see README).
+numpy==2.5.5
+opencv-python==5.1.0.95
+pytesseract==0.3.13
+playwright==1.66.1

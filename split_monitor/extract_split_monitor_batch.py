@@ -13,7 +13,7 @@ import numpy as np
 import pytesseract
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-ROOT = SCRIPT_DIR.parents[1]
+ROOT = SCRIPT_DIR.parent  # repository root
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from rebuild_split_monitor_exports import (  # noqa: E402

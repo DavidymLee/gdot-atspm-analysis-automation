@@ -10,12 +10,12 @@ import cv2
 import pytesseract
 from playwright.async_api import async_playwright
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]  # repository root
 sys.path.insert(0, str(ROOT))
 
 URL = 'https://traffic.dot.ga.gov/ATSPM/'
 SIGNALS_TXT = ROOT / 'signals.txt'
-ANALYSIS_ROOT = ROOT / 'analysis_plan_20251013' / '02_split_monitor'
+ANALYSIS_ROOT = Path(__file__).resolve().parent  # images/ is read by the extract script
 IMAGES_DIR = ANALYSIS_ROOT / 'images'
 CSV_DIR = ANALYSIS_ROOT / 'csv'
 MANIFEST_CSV = ANALYSIS_ROOT / 'split_monitor_manifest_20251013.csv'
