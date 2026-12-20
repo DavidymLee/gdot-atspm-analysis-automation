@@ -202,6 +202,8 @@ both metrics.*
   layout, step 1 may stop working, but step 2 still works on saved images.
 - **Re-running is safe.** The download scripts skip signals that already finished, and the
   extract scripts skip existing exports unless you pass `--overwrite`.
+- **Left Turn Gap hours with no gap bars are left blank.** In the July 2026 final dataset,
+  some of these were set to 0.0 during QA review.
 - Downloaded images and generated CSVs are excluded from git (see `.gitignore`).
 - The protocols in `docs/` describe an optional manual workflow (reviewing charts with
   Gemini). They still refer to an older `analysis_plan_20251013/` folder layout; in this
