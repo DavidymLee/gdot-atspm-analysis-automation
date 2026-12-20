@@ -170,6 +170,7 @@ python left_turn_gap/extract_left_turn_gap_batch.py
 | `--images-dir DIR` | Read images from another folder |
 | `--output-dir DIR` | Write CSVs to another folder |
 | `--overwrite` | Replace exports that already exist (otherwise they are skipped) |
+| `--hourly-mode MODE` | Left Turn Gap only. `area_average` (default) uses the July 2026 corrected bar-width method; `component_average` averages each bar separately |
 
 Run any script with `--help` to see all options.
 

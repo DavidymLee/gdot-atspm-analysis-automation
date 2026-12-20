@@ -28,7 +28,8 @@ LEFT_AXIS_TOP_CROP = (72, 196, 118, 222)
 HEADER_CROP = (0, 0, 1400, 205)
 
 RIGHT_AXIS_MAX = 100.0
-NOMINAL_BAR_WIDTH_PX = 10.0
+DEFAULT_BAR_WIDTH_PX = 38.0
+MIN_BAR_COLUMNS_FOR_DATA = 4
 
 SUMMARY_HEADER = [
     "signal_id",
@@ -96,6 +97,12 @@ def parse_args() -> argparse.Namespace:
         "--overwrite",
         action="store_true",
         help="Overwrite existing exports.",
+    )
+    parser.add_argument(
+        "--hourly-mode",
+        choices=("area_average", "component_average"),
+        default="area_average",
+        help="Hourly aggregation method for the gap bars.",
     )
     return parser.parse_args()
 
@@ -238,7 +245,7 @@ def detect_left_axis_max(image_bgr: np.ndarray) -> tuple[float, str]:
     digits = re.findall(r"\d+", text)
     if digits:
         value = float(digits[0])
-        if value in {50.0, 100.0, 300.0}:
+        if value in {50.0, 100.0, 200.0, 300.0, 400.0, 800.0}:
             return value, text or "ocr"
     return 300.0, text or "fallback_300"
 
@@ -284,7 +291,10 @@ def build_blue_mask(plot_rgb: np.ndarray) -> np.ndarray:
     return hsv_mask | dominant_mask
 
 
-def extract_blue_trace_values(plot_rgb: np.ndarray) -> tuple[np.ndarray, int]:
+def extract_blue_trace_values(
+    plot_rgb: np.ndarray,
+    active_span: tuple[int, int] | None = None,
+) -> tuple[np.ndarray, int]:
     blue_mask = build_blue_mask(plot_rgb)
     ys = np.full(plot_rgb.shape[1], np.nan, dtype=float)
 
@@ -298,13 +308,138 @@ def extract_blue_trace_values(plot_rgb: np.ndarray) -> tuple[np.ndarray, int]:
     if not good.any():
         raise ValueError("No blue trace pixels detected.")
 
-    ys[~good] = np.interp(x_positions[~good], x_positions[good], ys[good])
+    good_idx = np.flatnonzero(good)
+    if active_span is None:
+        first_good = int(good_idx[0])
+        last_good = int(good_idx[-1])
+    else:
+        first_good = active_span[0]
+        last_good = active_span[1]
+    interp_range = np.arange(first_good, last_good + 1)
+    ys[interp_range] = np.interp(interp_range, x_positions[good], ys[good])
     values = ((plot_rgb.shape[0] - 1 - ys) / (plot_rgb.shape[0] - 1)) * RIGHT_AXIS_MAX
     return values, int(good.sum())
 
 
-def pixel_area_to_count(area_pixels: int, plot_height: int, left_axis_max: float) -> float:
-    return (area_pixels / NOMINAL_BAR_WIDTH_PX) * (left_axis_max / (plot_height - 1))
+def detect_nominal_bar_width(masks: dict[str, np.ndarray], plot_width: int) -> float:
+    any_bar_mask = masks["red"] | masks["lime"] | masks["green"] | masks["turquoise"]
+    widths: list[int] = []
+
+    for hour in range(24):
+        x0 = int(round((hour / 24.0) * plot_width))
+        x1 = int(round(((hour + 1) / 24.0) * plot_width))
+        if x1 <= x0:
+            x1 = x0 + 1
+
+        # Ignore isolated anti-alias pixels and keep the bar footprint.
+        col_counts = any_bar_mask[:, x0:x1].sum(axis=0)
+        width = int(np.count_nonzero(col_counts >= 3))
+        if width >= 10:
+            widths.append(width)
+
+    if widths:
+        return float(np.percentile(widths, 80))
+    return DEFAULT_BAR_WIDTH_PX
+
+
+def pixel_area_to_count(
+    area_pixels: int,
+    plot_height: int,
+    left_axis_max: float,
+    nominal_bar_width_px: float,
+) -> float:
+    return (area_pixels / nominal_bar_width_px) * (left_axis_max / (plot_height - 1))
+
+
+def find_hour_bar_components(hour_bar_mask: np.ndarray) -> list[tuple[int, int]]:
+    col_has_bar = hour_bar_mask.sum(axis=0) >= 3
+    components: list[tuple[int, int]] = []
+    start: int | None = None
+
+    for idx, has_bar in enumerate(col_has_bar):
+        if has_bar and start is None:
+            start = idx
+        elif not has_bar and start is not None:
+            components.append((start, idx - 1))
+            start = None
+
+    if start is not None:
+        components.append((start, len(col_has_bar) - 1))
+
+    filtered: list[tuple[int, int]] = []
+    for x0, x1 in components:
+        component = hour_bar_mask[:, x0 : x1 + 1]
+        if component.sum() < 8:
+            continue
+        if (x1 - x0 + 1) < 2 and component.sum() < 12:
+            continue
+        filtered.append((x0, x1))
+    return filtered
+
+
+def average_hour_bar_heights(
+    masks: dict[str, np.ndarray],
+    any_bar_mask: np.ndarray,
+    plot_height: int,
+    left_axis_max: float,
+    x0: int,
+    x1: int,
+) -> tuple[bool, dict[str, float], int]:
+    hour_bar_mask = any_bar_mask[:, x0:x1]
+    components = find_hour_bar_components(hour_bar_mask)
+    if not components:
+        return False, {}, 0
+
+    values_by_color: dict[str, list[float]] = {
+        "red": [],
+        "lime": [],
+        "green": [],
+        "turquoise": [],
+        "total": [],
+    }
+
+    for local_x0, local_x1 in components:
+        width = float(local_x1 - local_x0 + 1)
+        component_slice = slice(x0 + local_x0, x0 + local_x1 + 1)
+
+        red_height = pixel_area_to_count(
+            int(masks["red"][:, component_slice].sum()),
+            plot_height,
+            left_axis_max,
+            width,
+        )
+        lime_height = pixel_area_to_count(
+            int(masks["lime"][:, component_slice].sum()),
+            plot_height,
+            left_axis_max,
+            width,
+        )
+        green_height = pixel_area_to_count(
+            int(masks["green"][:, component_slice].sum()),
+            plot_height,
+            left_axis_max,
+            width,
+        )
+        turquoise_height = pixel_area_to_count(
+            int(masks["turquoise"][:, component_slice].sum()),
+            plot_height,
+            left_axis_max,
+            width,
+        )
+
+        values_by_color["red"].append(red_height)
+        values_by_color["lime"].append(lime_height)
+        values_by_color["green"].append(green_height)
+        values_by_color["turquoise"].append(turquoise_height)
+        values_by_color["total"].append(
+            red_height + lime_height + green_height + turquoise_height
+        )
+
+    averages = {
+        key: float(np.mean(component_values))
+        for key, component_values in values_by_color.items()
+    }
+    return True, averages, len(components)
 
 
 def write_overlay(image_path: Path, output_path: Path) -> None:
@@ -344,7 +479,11 @@ def write_composite_mask(plot_rgb: np.ndarray, output_path: Path) -> None:
     cv2.imwrite(str(output_path), cv2.cvtColor(composite, cv2.COLOR_RGB2BGR))
 
 
-def build_rows_for_chart(path: Path, chart_image: ChartImage) -> tuple[list[dict[str, object]], ChartSummary, np.ndarray]:
+def build_rows_for_chart(
+    path: Path,
+    chart_image: ChartImage,
+    hourly_mode: str = "area_average",
+) -> tuple[list[dict[str, object]], ChartSummary, np.ndarray]:
     image_bgr = read_image(path)
     image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
     phase, detector_type, metadata_source = detect_phase_and_detector(image_bgr, chart_image)
@@ -353,13 +492,19 @@ def build_rows_for_chart(path: Path, chart_image: ChartImage) -> tuple[list[dict
     plot_rgb = image_rgb[PLOT_Y1 : PLOT_Y2 + 1, PLOT_X1 : PLOT_X2 + 1]
     masks = rgb_masks(plot_rgb)
     plot_height, plot_width = plot_rgb.shape[:2]
+    nominal_bar_width_px = detect_nominal_bar_width(masks, plot_width)
+    any_bar_mask = masks["red"] | masks["lime"] | masks["green"] | masks["turquoise"]
+    active_columns = np.flatnonzero(any_bar_mask.sum(axis=0) >= 3)
+    active_span = None
+    if len(active_columns):
+        active_span = (int(active_columns[0]), int(active_columns[-1]))
     blank_plot = is_blank_plot(plot_rgb)
 
     if blank_plot:
         blue_values = np.zeros(plot_width, dtype=float)
         blue_columns = 0
     else:
-        blue_values, blue_columns = extract_blue_trace_values(plot_rgb)
+        blue_values, blue_columns = extract_blue_trace_values(plot_rgb, active_span)
 
     rows: list[dict[str, object]] = []
     for hour in range(24):
@@ -369,21 +514,83 @@ def build_rows_for_chart(path: Path, chart_image: ChartImage) -> tuple[list[dict
             x1 = x0 + 1
 
         if blank_plot:
+            has_phase_data = False
             red_count = 0.0
             lime_count = 0.0
             green_count = 0.0
             turquoise_count = 0.0
-            safe_gap_pct = 0.0
+            safe_gap_pct = np.nan
         else:
-            red_count = pixel_area_to_count(int(masks["red"][:, x0:x1].sum()), plot_height, left_axis_max)
-            lime_count = pixel_area_to_count(int(masks["lime"][:, x0:x1].sum()), plot_height, left_axis_max)
-            green_count = pixel_area_to_count(int(masks["green"][:, x0:x1].sum()), plot_height, left_axis_max)
-            turquoise_count = pixel_area_to_count(
-                int(masks["turquoise"][:, x0:x1].sum()), plot_height, left_axis_max
-            )
-            safe_gap_pct = float(np.mean(blue_values[x0:x1]))
+            blue_segment = blue_values[x0:x1]
+            if hourly_mode == "component_average":
+                has_phase_data, hour_values, _component_count = average_hour_bar_heights(
+                    masks,
+                    any_bar_mask,
+                    plot_height,
+                    left_axis_max,
+                    x0,
+                    x1,
+                )
+                red_count = hour_values.get("red", 0.0)
+                lime_count = hour_values.get("lime", 0.0)
+                green_count = hour_values.get("green", 0.0)
+                turquoise_count = hour_values.get("turquoise", 0.0)
+                total_count = hour_values["total"] if has_phase_data else 0.0
+            else:
+                bar_columns = int(np.count_nonzero(any_bar_mask[:, x0:x1].sum(axis=0) >= 3))
+                has_phase_data = bar_columns >= MIN_BAR_COLUMNS_FOR_DATA
+                red_count = pixel_area_to_count(
+                    int(masks["red"][:, x0:x1].sum()),
+                    plot_height,
+                    left_axis_max,
+                    nominal_bar_width_px,
+                )
+                lime_count = pixel_area_to_count(
+                    int(masks["lime"][:, x0:x1].sum()),
+                    plot_height,
+                    left_axis_max,
+                    nominal_bar_width_px,
+                )
+                green_count = pixel_area_to_count(
+                    int(masks["green"][:, x0:x1].sum()),
+                    plot_height,
+                    left_axis_max,
+                    nominal_bar_width_px,
+                )
+                turquoise_count = pixel_area_to_count(
+                    int(masks["turquoise"][:, x0:x1].sum()),
+                    plot_height,
+                    left_axis_max,
+                    nominal_bar_width_px,
+                )
+                total_count = red_count + lime_count + green_count + turquoise_count
 
-        total_count = red_count + lime_count + green_count + turquoise_count
+            safe_gap_pct = (
+                float(np.nanmean(blue_segment))
+                if has_phase_data and not np.isnan(blue_segment).all()
+                else np.nan
+            )
+
+        if blank_plot:
+            total_count = 0.0
+        if not has_phase_data:
+            total_value: object = ""
+            red_value: object = ""
+            lime_value: object = ""
+            green_value: object = ""
+            turquoise_value: object = ""
+        else:
+            total_value = round(total_count, 1)
+            red_value = round(red_count, 1)
+            lime_value = round(lime_count, 1)
+            green_value = round(green_count, 1)
+            turquoise_value = round(turquoise_count, 1)
+
+        if np.isnan(safe_gap_pct):
+            safe_gap_value: object = ""
+        else:
+            safe_gap_value = round(safe_gap_pct, 1)
+
         rows.append(
             {
                 "Signal ID": chart_image.signal_id,
@@ -391,12 +598,12 @@ def build_rows_for_chart(path: Path, chart_image: ChartImage) -> tuple[list[dict
                 "Detector Type": detector_type,
                 "Date": date_tag_to_iso(chart_image.date_tag),
                 "Time (hour mark)": hour,
-                "Approximate Total Gaps Available": round(total_count, 1),
-                "1-3.3 (red) # of total gaps": round(red_count, 1),
-                "3.3-3.7 (lime green) # of total gaps": round(lime_count, 1),
-                "3.7-7.4 (forest green) # of total gaps": round(green_count, 1),
-                "> 7.4 sec (turquoise) # of total gaps": round(turquoise_count, 1),
-                "Percent of Green Time with safe gaps (blue line)": round(safe_gap_pct, 1),
+                "Approximate Total Gaps Available": total_value,
+                "1-3.3 (red) # of total gaps": red_value,
+                "3.3-3.7 (lime green) # of total gaps": lime_value,
+                "3.7-7.4 (forest green) # of total gaps": green_value,
+                "> 7.4 sec (turquoise) # of total gaps": turquoise_value,
+                "Percent of Green Time with safe gaps (blue line)": safe_gap_value,
             }
         )
 
@@ -407,6 +614,9 @@ def build_rows_for_chart(path: Path, chart_image: ChartImage) -> tuple[list[dict
         notes.append("blank_plot_zero_fill")
     else:
         notes.append(f"blue_cols={blue_columns}")
+        notes.append(f"hourly_mode={hourly_mode}")
+        if hourly_mode == "area_average":
+            notes.append(f"bar_width_px={nominal_bar_width_px:.1f}")
 
     summary = ChartSummary(
         signal_id=chart_image.signal_id,
@@ -465,6 +675,7 @@ def export_signal(
     chart_images: list[ChartImage],
     output_dir: Path,
     overwrite: bool,
+    hourly_mode: str,
 ) -> dict[str, str]:
     signal_dir = output_dir / signal_id
     signal_dir.mkdir(parents=True, exist_ok=True)
@@ -489,7 +700,11 @@ def export_signal(
     summaries: list[ChartSummary] = []
 
     for chart_image in chart_images:
-        rows, summary, plot_rgb = build_rows_for_chart(chart_image.path, chart_image)
+        rows, summary, plot_rgb = build_rows_for_chart(
+            chart_image.path,
+            chart_image,
+            hourly_mode=hourly_mode,
+        )
         all_rows.extend(rows)
         summaries.append(summary)
 
@@ -567,7 +782,13 @@ def main() -> None:
             continue
 
         try:
-            result = export_signal(signal_id, chart_images, output_dir, args.overwrite)
+            result = export_signal(
+                signal_id,
+                chart_images,
+                output_dir,
+                args.overwrite,
+                args.hourly_mode,
+            )
             batch_rows.append(result)
             completed += 1
             print(
